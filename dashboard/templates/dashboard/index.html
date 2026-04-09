@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flood And Home-Road Dashboard</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'dashboard/styles.css' %}">
+</head>
+<body>
+    <main class="page">
+        <section class="hero">
+            <p class="eyebrow">Local Django Dashboard</p>
+            <h1>Flood Detection + Home-Road Analysis</h1>
+            <p class="lede">
+                Two separate model panels, mobile-friendly cards, and upload history that stays visible after the next run.
+            </p>
+        </section>
+
+        <section class="status-grid">
+            <article class="status-card">
+                <h2>Flood Model Status</h2>
+                <p><strong>Architecture:</strong> {{ status.flood.architecture }}</p>
+                <p><strong>Checkpoint:</strong> {{ status.flood.checkpoint }}</p>
+                <p class="{% if status.flood.checkpoint_exists %}ok{% else %}warn{% endif %}">
+                    {% if status.flood.checkpoint_exists %}Checkpoint found{% else %}Checkpoint missing{% endif %}
+                </p>
+                <p class="{% if status.flood.rasterio_installed %}ok{% else %}warn{% endif %}">
+                    {% if status.flood.rasterio_installed %}rasterio installed{% else %}rasterio missing{% endif %}
+                </p>
+                <p class="{% if status.flood.transformers_installed %}ok{% else %}warn{% endif %}">
+                    {% if status.flood.transformers_installed %}transformers installed{% else %}transformers missing{% endif %}
+                </p>
+            </article>
+            <article class="status-card">
+                <h2>Home-Road Model Status</h2>
+                <p><strong>Checkpoint:</strong> {{ status.home_road.checkpoint }}</p>
+                <p class="{% if status.home_road.checkpoint_exists %}ok{% else %}warn{% endif %}">
+                    {% if status.home_road.checkpoint_exists %}Checkpoint found{% else %}Checkpoint missing{% endif %}
+                </p>
+                <p><strong>Config:</strong> {{ status.home_road.config }}</p>
+                <p class="{% if status.home_road.config_exists %}ok{% else %}warn{% endif %}">
+                    {% if status.home_road.config_exists %}Config found{% else %}Config missing, defaults will be used{% endif %}
+                </p>
+            </article>
+        </section>
+
+        <section class="panel-grid">
+            <article class="panel">
+                <div class="panel-header">
+                    <p class="eyebrow">Panel 1</p>
+                    <h2>Flood Detection</h2>
+                    <p>Input one TIFF image and get a yes/no flood decision.</p>
+                </div>
+                <form method="post" enctype="multipart/form-data" class="upload-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="flood">
+                    {{ flood_form.as_p }}
+                    <button type="submit">Run Flood Prediction</button>
+                </form>
+                {% if flood_error %}
+                    <p class="error">{{ flood_error }}</p>
+                {% endif %}
+                {% if flood_result %}
+                    <div class="result-card">
+                        <div class="section-head">
+                            <h3>Latest Flood Result</h3>
+                            <span class="pill">Current</span>
+                        </div>
+                        <img src="{{ flood_result.preview_url }}" alt="Flood preview">
+                        <div class="result-meta">
+                            <p><strong>File:</strong> {{ flood_result.filename }}</p>
+                            <p><strong>Flood:</strong> {{ flood_result.predicted_label }}</p>
+                            <p><strong>Flood Probability:</strong> {{ flood_result.flood_probability }}</p>
+                            <p><strong>Non-Flood Probability:</strong> {{ flood_result.non_flood_probability }}</p>
+                        </div>
+                    </div>
+                {% endif %}
+                {% if flood_previous_results %}
+                    <div class="history-block">
+                        <div class="section-head">
+                            <h3>Previous Flood Uploads</h3>
+                            <span class="pill">{{ flood_previous_results|length }}</span>
+                        </div>
+                        <div class="history-list">
+                            {% for item in flood_previous_results %}
+                                <article class="mini-result-card">
+                                    <img src="{{ item.preview_url }}" alt="Previous flood preview">
+                                    <div class="mini-result-body">
+                                        <p><strong>{{ item.filename }}</strong></p>
+                                        <p>Flood: {{ item.predicted_label }}</p>
+                                        <p>Probability: {{ item.flood_probability }}</p>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </article>
+
+            <article class="panel">
+                <div class="panel-header">
+                    <p class="eyebrow">Panel 2</p>
+                    <h2>Home-Road Analysis</h2>
+                    <p>Input one RGB image and get home count plus road statistics.</p>
+                </div>
+                <form method="post" enctype="multipart/form-data" class="upload-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="home_road">
+                    {{ home_form.as_p }}
+                    <button type="submit">Run Home-Road Prediction</button>
+                </form>
+                {% if home_error %}
+                    <p class="error">{{ home_error }}</p>
+                {% endif %}
+                {% if home_result %}
+                    <div class="result-card">
+                        <div class="section-head">
+                            <h3>Latest Home-Road Result</h3>
+                            <span class="pill">Current</span>
+                        </div>
+                        <div class="image-grid">
+                            <figure>
+                                <img src="{{ home_result.input_url }}" alt="Input image">
+                                <figcaption>Input</figcaption>
+                            </figure>
+                            <figure>
+                                <img src="{{ home_result.overlay_url }}" alt="Overlay">
+                                <figcaption>Overlay</figcaption>
+                            </figure>
+                            <figure>
+                                <img src="{{ home_result.mask_url }}" alt="Predicted mask">
+                                <figcaption>Mask</figcaption>
+                            </figure>
+                        </div>
+                        <p><strong>File:</strong> {{ home_result.filename }}</p>
+                        <div class="stats-grid">
+                            <div><span>Home Count</span><strong>{{ home_result.stats.home_count }}</strong></div>
+                            <div><span>Road Pixels</span><strong>{{ home_result.stats.road_pixels }}</strong></div>
+                            <div><span>Road Ratio</span><strong>{{ home_result.stats.road_ratio|floatformat:4 }}</strong></div>
+                            <div><span>Road Ratio %</span><strong>{{ home_result.stats.road_ratio_percent|floatformat:2 }}</strong></div>
+                            <div><span>Road Segments</span><strong>{{ home_result.stats.road_connected_segments }}</strong></div>
+                            <div><span>Road Length Proxy</span><strong>{{ home_result.stats.road_length_proxy|floatformat:2 }}</strong></div>
+                        </div>
+                    </div>
+                {% endif %}
+                {% if home_previous_results %}
+                    <div class="history-block">
+                        <div class="section-head">
+                            <h3>Previous Home-Road Uploads</h3>
+                            <span class="pill">{{ home_previous_results|length }}</span>
+                        </div>
+                        <div class="history-list">
+                            {% for item in home_previous_results %}
+                                <article class="mini-result-card mini-result-card--wide">
+                                    <img src="{{ item.overlay_url }}" alt="Previous overlay result">
+                                    <div class="mini-result-body">
+                                        <p><strong>{{ item.filename }}</strong></p>
+                                        <p>Homes: {{ item.stats.home_count }}</p>
+                                        <p>Road Ratio %: {{ item.stats.road_ratio_percent|floatformat:2 }}</p>
+                                        <p>Road Segments: {{ item.stats.road_connected_segments }}</p>
+                                    </div>
+                                </article>
+                            {% endfor %}
+                        </div>
+                    </div>
+                {% endif %}
+            </article>
+        </section>
+
+        <section class="notes">
+            <h2>Expected Local Artifacts</h2>
+            <p><strong>Flood:</strong> <code>artifacts/flood/vit_model_checkpoint.pth</code></p>
+            <p><strong>Home-Road:</strong> <code>artifacts/home_road/final_model_weights.pth</code></p>
+            <p><strong>Home-Road Config:</strong> <code>artifacts/home_road/inference_config.json</code></p>
+        </section>
+    </main>
+</body>
+</html>
